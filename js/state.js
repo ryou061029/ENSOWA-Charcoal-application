@@ -186,6 +186,77 @@ export function removeSeat(uid) {
   commit();
 }
 
+export function isTimerEmpty(timer) {
+  return (
+    timer.style === null &&
+    timer.set === 1 &&
+    !timer.running &&
+    timer.remaining === DEFAULT_SECONDS &&
+    !timer.finished
+  );
+}
+
+function copyTimerProgress(timer) {
+  return {
+    set: timer.set,
+    style: timer.style,
+    remaining: timer.remaining,
+    running: timer.running,
+    endAt: timer.endAt,
+    warned10: timer.warned10,
+    finished: timer.finished
+  };
+}
+
+function applyTimerProgress(timer, progress) {
+  timer.set = progress.set;
+  timer.style = progress.style;
+  timer.remaining = progress.remaining;
+  timer.running = progress.running;
+  timer.endAt = progress.endAt;
+  timer.warned10 = progress.warned10;
+  timer.finished = progress.finished;
+}
+
+export function moveOrSwapSeat(sourceUid, targetUid) {
+  if (!sourceUid || !targetUid || sourceUid === targetUid) {
+    return { ok: false, reason: 'invalid' };
+  }
+
+  const source = state.timers.find(t => t.uid === sourceUid);
+  const target = state.timers.find(t => t.uid === targetUid);
+  if (!source || !target) {
+    return { ok: false, reason: 'invalid' };
+  }
+
+  if (isTimerEmpty(source)) {
+    return { ok: false, reason: 'source_empty' };
+  }
+
+  const sourceProgress = copyTimerProgress(source);
+
+  if (isTimerEmpty(target)) {
+    applyTimerProgress(target, sourceProgress);
+    applyTimerProgress(source, {
+      set: 1,
+      style: null,
+      remaining: DEFAULT_SECONDS,
+      running: false,
+      endAt: null,
+      warned10: false,
+      finished: false
+    });
+    commit();
+    return { ok: true, mode: 'move' };
+  }
+
+  const targetProgress = copyTimerProgress(target);
+  applyTimerProgress(target, sourceProgress);
+  applyTimerProgress(source, targetProgress);
+  commit();
+  return { ok: true, mode: 'swap' };
+}
+
 export function resetAllTimers() {
   state.timers = DEFAULT_SEATS.map(seat => createInitialTimer(seat));
   commit();
