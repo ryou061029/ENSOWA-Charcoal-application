@@ -6,6 +6,8 @@ import {
   WARNING_SECONDS
 } from './config.js';
 import {
+  isTimerEmpty,
+  moveOrSwapSeat,
   pauseTimer,
   removeSeat,
   resetCurrentSet,
@@ -21,6 +23,35 @@ import {
 
 const RING_RADIUS = 42;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+const moveMode = {
+  active: false,
+  sourceUid: null,
+  notice: ''
+};
+
+export function isMoveMode() {
+  return moveMode.active;
+}
+
+export function cancelMoveMode() {
+  if (!moveMode.active) return;
+  moveMode.active = false;
+  moveMode.sourceUid = null;
+  moveMode.notice = '';
+  render();
+}
+
+export function toggleMoveMode() {
+  if (moveMode.active) {
+    cancelMoveMode();
+    return;
+  }
+  moveMode.active = true;
+  moveMode.sourceUid = null;
+  moveMode.notice = '';
+  render();
+}
 
 export function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -62,12 +93,22 @@ function createTimerCard(timer) {
     statusText = '再開';
   }
 
+  const isEmpty = isTimerEmpty(timer);
+  const isMoveSource = moveMode.active && moveMode.sourceUid === timer.uid;
+  const isMoveDisabled = moveMode.active && moveMode.sourceUid === null && isEmpty;
+  const isMoveTarget = moveMode.active && !isMoveSource && !isMoveDisabled;
+
   const card = document.createElement('div');
   card.className =
     'timer-card' +
     (timer.style === 'kyoto' ? ' style-kyoto' : '') +
+    (timer.style === 'kanto' ? ' style-kanto' : '') +
     (isWarning ? ' is-warning' : '') +
-    (isFinished ? ' is-finished' : '');
+    (isFinished ? ' is-finished' : '') +
+    (moveMode.active ? ' is-move-mode' : '') +
+    (isMoveSource ? ' is-move-source' : '') +
+    (isMoveDisabled ? ' is-move-disabled' : '') +
+    (isMoveTarget ? ' is-move-target' : '');
 
   card.innerHTML = `
     <div class="card-top">
@@ -97,6 +138,62 @@ function createTimerCard(timer) {
     </div>
     <div class="set-bars" title="タップで次のセットへ">${createSetBarsHtml(timer.set)}</div>
   `;
+
+  if (moveMode.active) {
+    card.onclick = () => {
+      if (moveMode.sourceUid === null) {
+        if (isTimerEmpty(timer)) {
+          moveMode.notice = '動いている・一時停止中のお席を選んでください';
+          render();
+          return;
+        }
+        moveMode.sourceUid = timer.uid;
+        moveMode.notice = '';
+        render();
+        return;
+      }
+
+      if (timer.uid === moveMode.sourceUid) {
+        moveMode.sourceUid = null;
+        moveMode.notice = '';
+        render();
+        return;
+      }
+
+      const source = state.timers.find(t => t.uid === moveMode.sourceUid);
+      if (!source || isTimerEmpty(source)) {
+        moveMode.sourceUid = null;
+        moveMode.notice = '移動するお席をもう一度選んでください';
+        render();
+        return;
+      }
+
+      if (isTimerEmpty(timer)) {
+        moveMode.active = false;
+        moveMode.sourceUid = null;
+        moveMode.notice = '';
+        moveOrSwapSeat(source.uid, timer.uid);
+        return;
+      }
+
+      const sourceUid = source.uid;
+      const targetUid = timer.uid;
+      openConfirmModal(
+        'お席の入れ替え確認',
+        `${source.name} と ${timer.name} のタイマーを入れ替えますか？`,
+        '入れ替える',
+        false,
+        () => {
+          moveMode.active = false;
+          moveMode.sourceUid = null;
+          moveMode.notice = '';
+          moveOrSwapSeat(sourceUid, targetUid);
+        }
+      );
+    };
+
+    return card;
+  }
 
   // 左上：完全リセット
   card.querySelector('.btn-full-reset').onclick = e => {
@@ -191,6 +288,37 @@ export function render() {
   const grid = document.getElementById('timer-grid');
   const count = state.timers.length;
   grid.classList.toggle('rows-5', count > 12);
+
+  if (moveMode.active && moveMode.sourceUid) {
+    const stillExists = state.timers.some(t => t.uid === moveMode.sourceUid);
+    if (!stillExists) {
+      moveMode.sourceUid = null;
+    }
+  }
+
+  const moveBtn = document.getElementById('btn-move-seat');
+  if (moveBtn) {
+    moveBtn.textContent = moveMode.active ? '✕ 移動を中止' : '⇄ 席移動';
+    moveBtn.classList.toggle('is-active', moveMode.active);
+  }
+
+  const moveBanner = document.getElementById('move-banner');
+  if (moveBanner) {
+    moveBanner.hidden = !moveMode.active;
+    moveBanner.classList.toggle('is-notice', Boolean(moveMode.notice));
+    if (moveMode.active) {
+      if (moveMode.sourceUid) {
+        const src = state.timers.find(t => t.uid === moveMode.sourceUid);
+        moveBanner.textContent = src
+          ? `${src.name} の移動先のお席を選んでください（同じお席で選び直せます）`
+          : '移動するお席を選んでください';
+      } else if (moveMode.notice) {
+        moveBanner.textContent = moveMode.notice;
+      } else {
+        moveBanner.textContent = '移動するお席を選んでください';
+      }
+    }
+  }
 
   const addBtn = document.getElementById('btn-add-seat');
   addBtn.textContent = `＋ 相席追加 (${count}/${MAX_TIMERS})`;
