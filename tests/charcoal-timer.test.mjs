@@ -258,15 +258,17 @@ test('HTML / CSS / JS の静的構造: 関東風配色・警告優先順位・�
   assert.match(html, /id="btn-move-seat"/);
   assert.match(html, /id="move-banner"/);
 
-  // CSS: 関東風案Aの配色値
-  assert.match(css, /\.timer-card\.style-kanto\s*\{[^}]*background:\s*#172542;[^}]*border-color:\s*#3b5998;[^}]*color:\s*#f8fafc;/s);
-  assert.match(css, /\.style-banner\.kanto\s*\{[^}]*background:\s*#1e3a6d;[^}]*color:\s*#e0f2fe;[^}]*border:\s*1px solid #4d72b8;/s);
+  // CSS: 関東風パターン 1（濃い青 / ディープブルー系）の配色値
+  assert.match(css, /\.timer-card\.style-kanto\s*\{[^}]*background:\s*#1e3a8a;[^}]*border-color:\s*#60a5fa;[^}]*color:\s*#f8fafc;/s);
+  assert.match(css, /\.style-banner\.kanto\s*\{[^}]*background:\s*#172554;[^}]*color:\s*#dbeafe;[^}]*border:\s*1px solid #60a5fa;/s);
 
-  // CSS 優先順位: .style-kanto が .is-warning / .is-finished より前に定義されていること
+  // CSS 優先順位: .style-kanto が .is-warning / .is-finished より前に定義され、警告・終了の赤枠が !important で優先されること
   const idxKanto = css.indexOf('.timer-card.style-kanto');
   const idxWarning = css.indexOf('.timer-card.is-warning');
   const idxFinished = css.indexOf('.timer-card.is-finished');
   assert.ok(idxKanto > 0 && idxWarning > idxKanto && idxFinished > idxWarning);
+  assert.match(css, /\.timer-card\.is-warning\s*\{[^}]*border-color:\s*var\(--danger\)\s*!important;/s);
+  assert.match(css, /\.timer-card\.is-finished\s*\{[^}]*border-color:\s*var\(--danger\)\s*!important;/s);
 
   // render.js: style-kanto クラス付与
   assert.match(renderJs, /timer\.style === 'kanto' \? ' style-kanto' : ''/);
